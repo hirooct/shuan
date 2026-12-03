@@ -1,7 +1,31 @@
 /**
  * 修正版：学級スライド自動生成処理
- * モードに応じて、日付・宿題の列と時間割・備考の列を適切に選択します。
+ * モードに応じて、日付・宿題の列と時間割・授業内容・備考の列を適切に選択します。
  */
+function toSlideText_(value) {
+  return value === null || value === undefined ? "" : String(value);
+}
+
+function buildSlideScheduleData_(block, scheduleOffset, homeworkOffset, dateStringTitle) {
+  return {
+    date: toSlideText_(dateStringTitle),
+    p1: toSlideText_(block[0][scheduleOffset]),
+    content1: toSlideText_(block[1][scheduleOffset]),
+    p2: toSlideText_(block[2][scheduleOffset]),
+    content2: toSlideText_(block[3][scheduleOffset]),
+    p3: toSlideText_(block[5][scheduleOffset]),
+    content3: toSlideText_(block[6][scheduleOffset]),
+    p4: toSlideText_(block[7][scheduleOffset]),
+    content4: toSlideText_(block[8][scheduleOffset]),
+    p5: toSlideText_(block[12][scheduleOffset]),
+    content5: toSlideText_(block[13][scheduleOffset]),
+    p6: toSlideText_(block[14][scheduleOffset]),
+    content6: toSlideText_(block[15][scheduleOffset]),
+    homework: toSlideText_(block[17][homeworkOffset]),
+    bikou: toSlideText_(block[18][scheduleOffset])
+  };
+}
+
 function executeSlideGeneration(mode) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const configSheet = ss.getSheetByName("設定");
@@ -77,17 +101,7 @@ function executeSlideGeneration(mode) {
   const block = sheet.getRange(13, firstDataCol, 19, Math.abs(scheduleCol - homeworkCol) + 1).getValues();
   const scheduleOffset = scheduleCol - firstDataCol;
   const homeworkOffset = homeworkCol - firstDataCol;
-  const scheduleData = {
-    date: dateStringTitle,
-    p1: block[0][scheduleOffset],
-    p2: block[2][scheduleOffset],
-    p3: block[5][scheduleOffset],
-    p4: block[7][scheduleOffset],
-    p5: block[12][scheduleOffset],
-    p6: block[14][scheduleOffset],
-    homework: block[17][homeworkOffset],
-    bikou: block[18][scheduleOffset] || ""
-  };
+  const scheduleData = buildSlideScheduleData_(block, scheduleOffset, homeworkOffset, dateStringTitle);
 
   try {
     const presentation = SlidesApp.openById(slideId);
@@ -103,6 +117,9 @@ function executeSlideGeneration(mode) {
     newSlide.replaceAllText("{{4}}", scheduleData.p4);
     newSlide.replaceAllText("{{5}}", scheduleData.p5);
     newSlide.replaceAllText("{{6}}", scheduleData.p6);
+    for (let period = 1; period <= 6; period++) {
+      newSlide.replaceAllText("{{内容" + period + "}}", scheduleData["content" + period]);
+    }
     newSlide.replaceAllText("{{宿題}}", scheduleData.homework);
     newSlide.replaceAllText("{{備考}}", scheduleData.bikou); 
     

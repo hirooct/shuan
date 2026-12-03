@@ -40,6 +40,8 @@
       .btn-edit { background: #2563eb; }
       .btn-delete { background: #dc2626; }
       .btn-copy { background: #7c3aed; color: white; border: none; border-radius: 5px; padding: 9px 14px; cursor: pointer; font-weight: bold; white-space: nowrap; }
+      .slide-template-help { margin-top: 7px; color: #64748b; font-size: 11px; line-height: 1.6; }
+      .slide-template-help code { display: inline-block; margin: 2px 2px 0 0; padding: 2px 5px; border-radius: 4px; background: #f1f5f9; color: #7c3aed; font-family: monospace; font-weight: bold; }
       .status-panel { border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; background: #f8fafc; }
       .status-summary { font-weight: bold; margin-bottom: 10px; }
       .status-item { padding: 7px 9px; margin: 5px 0; border-radius: 5px; font-size: 12px; }
@@ -169,6 +171,7 @@
         <div class="field" style="max-width: 100%;">
           <label>連絡帳用スライドURL (U13)</label>
           <input type="text" id="slideUrl" placeholder="配付されたスライド原本のURLでも可">
+          <div class="slide-template-help">授業内容を表示したい位置に <code>{{内容1}}</code>〜<code>{{内容6}}</code> を配置してください。各時間の週案に入力した授業内容へ置き換わります。</div>
         </div>
         <div class="field-btn">
           <button type="button" class="btn-copy" onclick="copySlideForMe()">📄 自分のドライブにコピーして設定</button>
