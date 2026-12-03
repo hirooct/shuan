@@ -1,8 +1,8 @@
 /**
  * 配付・初期設定・保守機能
  */
-var SHUAN_APP_VERSION = '3.13.1';
-var SHUAN_APP_UPDATED_AT = '2026-11-12';
+var SHUAN_APP_VERSION = '3.14.0';
+var SHUAN_APP_UPDATED_AT = '2026-12-03';
 var SHUAN_RESET_CONFIRM_TEXT = '初期化する';
 
 /**
