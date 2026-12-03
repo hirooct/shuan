@@ -60,6 +60,8 @@
     .btn-tools { background:#0f766e; color:white; }
     .btn-newsletter { background: #db2777; color: white; text-decoration: none; }
     .btn-newsletter:hover { background: #be185d; }
+    .btn-settings { background: #f59e0b; color: white; text-decoration: none; }
+    .btn-settings:hover { background: #d97706; }
     .draft-status { font-size:10px; color:#cbd5e1; min-width:92px; }
     
     .btn-nav { background: #475569; color: white; padding: 5px 10px; font-size: 12px; border-radius: 4px; border: none; cursor: pointer; font-weight: bold; font-family: inherit; }
@@ -253,6 +255,7 @@
     
     <button class="btn btn-print ipad-extra" onclick="window.print()">🖨️ 印刷</button>
     <a class="btn btn-newsletter" href="<?= getScriptUrl(); ?>?p=tsushin" target="_blank" rel="noopener">📰 学級通信を開く</a>
+    <a class="btn btn-settings" href="<?= getScriptUrl(); ?>?p=setting" target="_blank" rel="noopener">⚙️ 設定を開く</a>
     <button class="btn btn-save" id="btnSave" onclick="saveToSpreadsheet()" disabled>💾 保存</button>
     <span class="draft-status" id="draftStatus">下書き待機中</span>
     <div class="ipad-day-nav ipad-only" id="ipadDayNav">
