@@ -171,7 +171,20 @@
         <div class="field" style="max-width: 100%;">
           <label>連絡帳用スライドURL (U13)</label>
           <input type="text" id="slideUrl" placeholder="配付されたスライド原本のURLでも可">
-          <div class="slide-template-help">授業内容を表示したい位置に <code>{{内容1}}</code>〜<code>{{内容6}}</code> を配置してください。各時間の週案に入力した授業内容へ置き換わります。</div>
+          <div class="slide-template-help">
+            手持ちのスライドの最終ページを原本として使えます。表示したい位置のテキストボックスや表のセルに、次のタグをそのまま配置してください。タグのない場所は変更しません。
+            <table aria-label="スライドで使えるタグ一覧">
+              <thead><tr><th>タグ</th><th>反映する内容</th></tr></thead>
+              <tbody>
+                <tr><td><code>{{日付}}</code></td><td>作成対象の日付・曜日</td></tr>
+                <tr><td><code>{{1}}</code> <code>{{2}}</code> <code>{{3}}</code> <code>{{4}}</code> <code>{{5}}</code> <code>{{6}}</code></td><td>1〜6時間目の教科名</td></tr>
+                <tr><td><code>{{内容1}}</code> <code>{{内容2}}</code> <code>{{内容3}}</code> <code>{{内容4}}</code> <code>{{内容5}}</code> <code>{{内容6}}</code></td><td>1〜6時間目の授業内容（教科名の下の入力欄）</td></tr>
+                <tr><td><code>{{宿題}}</code></td><td>作成対象日の宿題</td></tr>
+                <tr><td><code>{{備考}}</code></td><td>時間割と同じ日の備考</td></tr>
+              </tbody>
+            </table>
+            時間割・授業内容・備考は、作成対象日の次の授業日のデータです（従来の連絡帳用仕様）。文字サイズ・色・位置は原本側で調整できます。原本を最終ページに残したまま複製して作成します。
+          </div>
         </div>
         <div class="field-btn">
           <button type="button" class="btn-copy" onclick="copySlideForMe()">📄 自分のドライブにコピーして設定</button>
@@ -229,6 +242,14 @@
       <div class="tables-grid">
         <div>
           <h2>📚 教科リスト (L8~L22)</h2>
+          <label for="subjectGrade">学年別の教科を入力</label>
+          <select id="subjectGrade" onchange="applyGradeSubjects(this)" style="width:100%;padding:8px;">
+            <option value="">学年を選択してください</option>
+            <option value="1">1年</option><option value="2">2年</option>
+            <option value="3">3年</option><option value="4">4年</option>
+            <option value="5">5年</option><option value="6">6年</option>
+          </select>
+          <p class="slide-template-help">学年を選ぶと下のリストへ入力します。各欄は自由に変更でき、空欄へ教科を追加できます（最大15件）。最後に「設定を保存」を押してください。</p>
           <table id="subjectsTable">
             <thead><tr><th>教科名</th></tr></thead>
             <tbody></tbody>
@@ -462,6 +483,29 @@
         } catch (jsError) {
           showError("表示構築エラー: " + jsError.message);
         }
+      }
+
+      function getGradeSubjects(grade) {
+        if (grade === '1' || grade === '2') return ['国語','算数','生活','道徳','体育','音楽','図工','学活'];
+        var subjects = ['国語','算数','理科','社会','体育','音楽','道徳','図工','学活','総合'];
+        if (grade === '3') return subjects.concat(['外国語活動']);
+        if (grade === '4') return subjects.concat(['外国語活動','クラブ']);
+        if (grade === '5' || grade === '6') return subjects.concat(['外国語','クラブ','委員会']);
+        return [];
+      }
+
+      function applyGradeSubjects(select) {
+        var subjects = getGradeSubjects(select.value);
+        if (!subjects.length) return;
+        var inputs = Array.from(document.querySelectorAll('#subjectsTable tbody input'));
+        if (inputs.length !== 15) return;
+        if (inputs.some(function(input) { return input.value.trim() !== ''; }) &&
+            !confirm('現在の教科リストを選択した学年の教科で置き換えますか？追加・変更した教科も置き換わります。')) {
+          select.value = select.dataset.appliedGrade || '';
+          return;
+        }
+        inputs.forEach(function(input, index) { input.value = subjects[index] || ''; });
+        select.dataset.appliedGrade = select.value;
       }
 
       function fillListTable(tableId, list, classPrefix, maxCount, inputType) {
