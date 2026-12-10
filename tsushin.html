@@ -145,7 +145,7 @@
   .bottom-layout { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 6px; align-items: stretch; margin-top: 6px; flex-grow: 1; }
   .bottom-left-table { display: flex; flex-direction: column; height: 100%; flex-grow: 1; }
   #followingWeekTable { flex-grow: 1; }
-  #followingWeekTable .period-cell { overflow: hidden !important; padding: 2px 1px !important; white-space: nowrap !important; word-break: keep-all !important; font-size: 9px !important; line-height: 1 !important; }
+  #followingWeekTable .period-cell { overflow: hidden !important; padding: 2px 1px !important; white-space: nowrap !important; word-break: keep-all !important; font-size: 13px !important; line-height: 1.15 !important; }
   #followingWeekTable .period-text { display: block; width: max-content; max-width: none; margin: 0 auto; white-space: nowrap !important; word-break: keep-all !important; line-height: 1 !important; }
   
   .bottom-right-panel { display: flex; flex-direction: column; min-width: 0; gap: 6px; margin-top: 0; height: 100%; }
@@ -1188,8 +1188,8 @@ function adjustScheduleFontSize() {
   cells.forEach(cell => {
     const textSpan = cell.querySelector('.period-text');
     if (!textSpan) return;
-    const baseSize = 9;
-    const minSize = 6.5;
+    const baseSize = 13;
+    const minSize = 9;
     textSpan.style.fontSize = baseSize + 'px';
     textSpan.style.transform = 'scaleX(1)';
     const availableWidth = Math.max(0, cell.clientWidth - 3);
