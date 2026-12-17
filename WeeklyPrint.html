@@ -69,6 +69,22 @@
     .ipad-only { display: none; }
 
     /* モーダル */
+    .lesson-hours-dialog {
+      width: min(640px, calc(100% - 24px)); max-height: 86vh; padding: 20px;
+      border: 1px solid #cbd5e1; border-radius: 12px; color: #1e293b;
+    }
+    .lesson-hours-dialog::backdrop { background: rgba(15, 23, 42, .55); }
+    .lesson-hours-dialog h2 { margin: 0 0 12px; font-size: 18px; }
+    .lesson-hours-controls { display: flex; flex-wrap: wrap; gap: 12px; }
+    .lesson-hours-controls > div { flex: 1 1 160px; margin-bottom: 0; }
+    .lesson-hours-controls select, .lesson-hours-dialog button { min-height: 44px; }
+    .lesson-hours-note { font-size: 12px; line-height: 1.5; }
+    .lesson-hours-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .lesson-hours-table th, .lesson-hours-table td {
+      padding: 8px 6px; border-bottom: 1px solid #e2e8f0; text-align: right;
+    }
+    .lesson-hours-table th:first-child { text-align: left; overflow-wrap: anywhere; }
+    .lesson-hours-table thead, .lesson-hours-table tfoot { background: #f1f5f9; }
     .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center; z-index: 200; }
     .modal-box { background: white; padding: 20px; border-radius: 8px; width: 320px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); color: #1e293b; }
     .modal-box h3 { margin-top: 0; margin-bottom: 15px; font-size: 14px; border-bottom: 2px solid #a855f7; padding-bottom: 5px; }
@@ -253,6 +269,7 @@
     
     <button class="btn ipad-extra" id="btnOpenSlide" style="background: #e2e8f0; color: #94a3b8; cursor: not-allowed;" onclick="openLatestSlide()" disabled>🔗 スライドを開く</button>
     
+    <button type="button" class="btn btn-tools ipad-extra" id="btnLessonHours" onclick="openLessonHours()" disabled>時数集計</button>
     <button class="btn btn-print ipad-extra" onclick="window.print()">🖨️ 印刷</button>
     <a class="btn btn-newsletter" href="<?= getScriptUrl(); ?>?p=tsushin" target="_blank" rel="noopener">📰 学級通信を開く</a>
     <a class="btn btn-settings" href="<?= getScriptUrl(); ?>?p=setting" target="_blank" rel="noopener">⚙️ 設定を開く</a>
@@ -268,6 +285,29 @@
       <button class="ipad-day-button" data-day="6" onclick="setIpadDay(6)">日<small></small></button>
     </div>
   </div>
+
+  <dialog class="lesson-hours-dialog screen-only" id="lessonHoursDialog" aria-labelledby="lessonHoursTitle">
+    <h2 id="lessonHoursTitle">教科別の授業時数</h2>
+    <div class="lesson-hours-controls">
+      <div class="modal-field">
+        <label for="lessonHoursScope">集計範囲</label>
+        <select id="lessonHoursScope" onchange="showLessonHours()">
+          <option value="weeks">表示中の週</option>
+          <option value="saved">保存済みの月別・年度</option>
+        </select>
+      </div>
+      <div class="modal-field" id="lessonHoursMonthField" style="display:none;">
+        <label for="lessonHoursMonth">月</label>
+        <select id="lessonHoursMonth" onchange="showLessonHours()"></select>
+      </div>
+    </div>
+    <p class="lesson-hours-note">1〜6時間目の教科欄を、同じ名前ごとに1コマ＝1時数で集計します。休日と空欄は除きます。</p>
+    <p class="lesson-hours-note" id="lessonHoursStatus" role="status"></p>
+    <div id="lessonHoursResult"></div>
+    <form method="dialog" class="modal-buttons">
+      <button class="btn btn-modal-close">閉じる</button>
+    </form>
+  </dialog>
 
   <div class="modal-overlay" id="timetableModal" style="display:none;">
     <div class="modal-box" style="width:380px;">
@@ -316,6 +356,9 @@
     let globalConfigList = [];
     let currentLoadedWeek = 1;
     let displayedWeeks = [];
+    let savedLessonHours = null;
+    let lessonHoursRequest = 0;
+    let lessonHoursPending = false;
     let displayWeekCount = localStorage.getItem('shuan_week_display_count') === '2' ? 2 : 1;
     let globalSlideUrl = ""; 
     
@@ -624,6 +667,111 @@
       });
     }
 
+    function openLessonHours() {
+      savedLessonHours = null;
+      lessonHoursPending = false;
+      lessonHoursRequest++;
+      document.getElementById('lessonHoursScope').value = 'weeks';
+      document.getElementById('lessonHoursDialog').showModal();
+      showLessonHours();
+    }
+
+    function showLessonHours() {
+      const status = document.getElementById('lessonHoursStatus');
+      const result = document.getElementById('lessonHoursResult');
+      const monthField = document.getElementById('lessonHoursMonthField');
+      result.replaceChildren();
+      monthField.style.display = 'none';
+
+      if (document.getElementById('lessonHoursScope').value === 'weeks') {
+        status.textContent = '保存前の入力も反映しています。';
+        const byWeek = displayedWeeks.map(function(week) {
+          const counts = new Map();
+          const panel = document.querySelector(`.week-panel[data-week="${week.weekNum}"]`);
+          panel.querySelectorAll('.period-row input.subject-input:not(:disabled)').forEach(function(input) {
+            const subject = input.value.trim();
+            if (subject) counts.set(subject, (counts.get(subject) || 0) + 1);
+          });
+          return counts;
+        });
+        const subjects = new Set(byWeek.flatMap(counts => Array.from(counts.keys())));
+        renderLessonHoursTable(
+          displayedWeeks.map(week => '第' + week.weekNum + '週'),
+          Array.from(subjects, subject => [subject, ...byWeek.map(counts => counts.get(subject) || 0)])
+        );
+        return;
+      }
+
+      if (!savedLessonHours) {
+        status.textContent = '保存済みの時数を集計中…';
+        if (lessonHoursPending) return;
+        lessonHoursPending = true;
+        const request = ++lessonHoursRequest;
+        const dates = displayedWeeks[displayedWeeks.length - 1].dateValues;
+        const throughDate = dates[dates.length - 1];
+
+        function finish(data) {
+          if (request !== lessonHoursRequest) return;
+          lessonHoursPending = false;
+          savedLessonHours = data;
+          if (document.getElementById('lessonHoursDialog').open &&
+              document.getElementById('lessonHoursScope').value === 'saved') {
+            showLessonHours();
+          }
+        }
+
+        google.script.run.withSuccessHandler(function(data) {
+          if (request !== lessonHoursRequest) return;
+          if (data && !data.error) {
+            const select = document.getElementById('lessonHoursMonth');
+            select.replaceChildren();
+            for (let offset = 0; offset < 12; offset++) {
+              const month = (offset + 3) % 12 + 1;
+              const year = data.year + (month < 4 ? 1 : 0);
+              select.add(new Option(year + '年' + month + '月', year + '-' + String(month).padStart(2, '0')));
+            }
+            if (data.throughDate) select.value = data.throughDate.slice(0, 7);
+          }
+          finish(data || {error:'集計結果を取得できませんでした。'});
+        }).withFailureHandler(function(error) {
+          finish({error:'時数の集計に失敗しました。' + (error.message || error)});
+        }).getSavedLessonHours(throughDate);
+        return;
+      }
+
+      if (savedLessonHours.error) {
+        status.textContent = savedLessonHours.error;
+        return;
+      }
+      const month = document.getElementById('lessonHoursMonth').value;
+      monthField.style.display = '';
+      const date = savedLessonHours.throughDate.replaceAll('-', '/');
+      status.textContent = savedLessonHours.year + '年度（4月〜翌年3月）の保存済みデータ。' +
+        (date ? '累計は ' + date + ' まで。' : '表示中の週は年度開始前です。');
+      renderLessonHoursTable(
+        ['選択月', '年度累計', '年間合計'],
+        savedLessonHours.subjects.map(row => [row.subject, row.months[month] || 0, row.cumulative, row.annual])
+      );
+    }
+
+    function renderLessonHoursTable(headers, rows) {
+      const result = document.getElementById('lessonHoursResult');
+      if (!rows.length) {
+        result.textContent = '集計対象の授業はありません。';
+        return;
+      }
+      rows.sort((a, b) => a[0].localeCompare(b[0], 'ja'));
+      const totals = headers.map((_, i) => rows.reduce((sum, row) => sum + row[i + 1], 0));
+      function bodyRow(label, counts) {
+        return '<tr><th scope="row">' + escapeWeekly(label) + '</th>' +
+          counts.map(count => '<td>' + count + '</td>').join('') + '</tr>';
+      }
+      result.innerHTML = '<table class="lesson-hours-table"><thead><tr><th scope="col">教科</th>' +
+        headers.map(label => '<th scope="col">' + escapeWeekly(label) + '</th>').join('') +
+        '</tr></thead><tbody>' + rows.map(row => bodyRow(row[0], row.slice(1))).join('') +
+        '</tbody><tfoot>' + bodyRow('合計', totals) + '</tfoot></table>';
+    }
+
     function weekPrefix(weekNum) { return 'w' + String(weekNum); }
 
     function buildWeekPanel(data) {
@@ -700,6 +848,7 @@
       });
       document.getElementById('loading').style.display='none';
       document.getElementById('contentArea').style.display='block';
+      document.getElementById('btnLessonHours').disabled = false;
       updateIpadDayLabels(); setIpadDay(ipadDay,false); triggerAllFontAdjustments(); setDirty(false);
       if (pendingEventFormSnapshot) {
         const snapshot = pendingEventFormSnapshot;
@@ -711,6 +860,7 @@
     }
 
     function loadWeeklyData(weekNum, prepared) {
+      document.getElementById('btnLessonHours').disabled = true;
       currentLoadedWeek = parseInt(weekNum,10);
       document.getElementById('loading').style.display='block';
       document.getElementById('contentArea').style.display='none';

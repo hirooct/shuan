@@ -2,6 +2,8 @@
  * 週案 Webアプリケーション化システム（完全版）
  */
 
+const WEEKLY_SUBJECT_ROWS = [13, 15, 18, 20, 25, 27];
+
 function doGet(e) {
   const allowedPages = ['index', 'WeeklyPrint', 'tsushin', 'setting'];
   const requestedPage = e && e.parameter ? e.parameter.p : '';
@@ -246,16 +248,16 @@ function getWeeklyDataByNumber(targetWeekNum) {
     timetable: {
       event:    getRowCells(11),
       morning:  getRowCells(12),
-      p1:       getSplitRowCells(13, 14),
-      p2:       getSplitRowCells(15, 16),
+      p1:       getSplitRowCells(WEEKLY_SUBJECT_ROWS[0], WEEKLY_SUBJECT_ROWS[0] + 1),
+      p2:       getSplitRowCells(WEEKLY_SUBJECT_ROWS[1], WEEKLY_SUBJECT_ROWS[1] + 1),
       rest:     getRowCells(17),
-      p3:       getSplitRowCells(18, 19),
-      p4:       getSplitRowCells(20, 21),
+      p3:       getSplitRowCells(WEEKLY_SUBJECT_ROWS[2], WEEKLY_SUBJECT_ROWS[2] + 1),
+      p4:       getSplitRowCells(WEEKLY_SUBJECT_ROWS[3], WEEKLY_SUBJECT_ROWS[3] + 1),
       lunch:    getRowCells(22),
       clean:    getRowCells(23),
       recess:   getRowCells(24),
-      p5:       getSplitRowCells(25, 26),
-      p6:       getSplitRowCells(27, 28),
+      p5:       getSplitRowCells(WEEKLY_SUBJECT_ROWS[4], WEEKLY_SUBJECT_ROWS[4] + 1),
+      p6:       getSplitRowCells(WEEKLY_SUBJECT_ROWS[5], WEEKLY_SUBJECT_ROWS[5] + 1),
       leaving:  getLeavingRowCells(29),
       homework: getRowCells(30),
       memo:     getRowCells(31)
@@ -432,4 +434,55 @@ function getSlideUrl() {
     Logger.log("エラー: " + e.toString());
     return "";
   }
+}
+
+/** 保存済みの教科欄から、指定年度の月別・累計・年間の授業時数を集計する。 */
+function getSavedLessonHours(throughDate) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('週案') || ss.getSheets()[0];
+  const settings = ss.getSheetByName('設定');
+  if (!sheet || !settings) return {error:'週案シートと設定シートを確認してください。'};
+
+  const year = String(settings.getRange('A2').getValue()).trim();
+  if (!/^\d{4}$/.test(year)) return {error:'設定ページで指定年度を西暦4桁で入力してください。'};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(throughDate)) return {error:'表示中の週の日付を確認してください。'};
+
+  const start = year + '-04-01';
+  const end = (Number(year) + 1) + '-03-31';
+  const timeZone = Session.getScriptTimeZone();
+  const firstRow = 7;
+  const width = sheet.getLastColumn() - 1;
+  if (width < 1) return {error:'週案の日付列を確認してください。'};
+  const rows = sheet.getRange(firstRow, 2, WEEKLY_SUBJECT_ROWS[WEEKLY_SUBJECT_ROWS.length - 1] - firstRow + 1, width).getValues();
+  const dateRow = rows[10 - firstRow];
+  const holidayRow = rows[0];
+  const subjectRows = WEEKLY_SUBJECT_ROWS.map(row => rows[row - firstRow]);
+  const subjects = new Map();
+  let hasDatesInYear = false;
+
+  dateRow.forEach((value, column) => {
+    if (!(value instanceof Date) || isNaN(value.getTime())) return;
+    const date = Utilities.formatDate(value, timeZone, 'yyyy-MM-dd');
+    if (date < start || date > end) return;
+    hasDatesInYear = true;
+    if (String(holidayRow[column]).includes('休')) return;
+
+    const month = date.slice(0, 7);
+    subjectRows.forEach(row => {
+      const subject = String(row[column] || '').trim();
+      if (!subject) return;
+      if (!subjects.has(subject)) subjects.set(subject, {subject, months:{}, cumulative:0, annual:0});
+      const hours = subjects.get(subject);
+      hours.months[month] = (hours.months[month] || 0) + 1;
+      if (date <= throughDate) hours.cumulative++;
+      hours.annual++;
+    });
+  });
+
+  if (!hasDatesInYear) return {error:'指定年度に該当する日付が週案シートに見つかりません。'};
+  return {
+    year: Number(year),
+    throughDate: throughDate < start ? '' : throughDate > end ? end : throughDate,
+    subjects: Array.from(subjects.values())
+  };
 }
