@@ -1,3 +1,29 @@
+const LESSON_HOURS_RULES_KEY = 'LESSON_HOURS_RULES_V1';
+
+function getLessonHoursRules() {
+  return parseJsonProperty_(PropertiesService.getDocumentProperties(), LESSON_HOURS_RULES_KEY, []);
+}
+
+function normalizeLessonHoursRules_(rows) {
+  if (!Array.isArray(rows)) throw new Error('時数の集計ルールを確認してください。');
+  const seen = new Set();
+  const rules = [];
+  rows.forEach((row, index) => {
+    const source = String(row.source || '').trim();
+    const target = String(row.target || '').trim();
+    if (!source && !target) return;
+    if (!source || !target) {
+      throw new Error('時数の集計ルール ' + (index + 1) + '行目の入力名と集計先を入力してください。');
+    }
+    if (seen.has(source)) throw new Error('時数の集計ルールで「' + source + '」が重複しています。');
+    seen.add(source);
+    rules.push({source, target});
+  });
+  const json = JSON.stringify(rules);
+  if (json.length > 2800) throw new Error('時数の集計ルールが保存上限を超えています。');
+  return json;
+}
+
 /**
  * 設定シートのデータを取得して画面に渡す
  */
@@ -13,7 +39,7 @@ function getAppDisplaySettings_() {
 
 function getSettingsData() {
   const cache = CacheService.getDocumentCache();
-  const cached = cache.get('SETTINGS_DATA_V1');
+  const cached = cache.get('SETTINGS_DATA_V2');
   if (cached) {
     try { return JSON.parse(cached); } catch (e) {}
   }
@@ -80,10 +106,11 @@ function getSettingsData() {
       subjects: subjects,
       dismissal: dismissal,
       timetable: timetable,
+      lessonHoursRules: getLessonHoursRules(),
       colorSubjects: colorSubjects
     };
     
-    cache.put('SETTINGS_DATA_V1', JSON.stringify(result), 600);
+    cache.put('SETTINGS_DATA_V2', JSON.stringify(result), 600);
     return result;
   } catch (e) {
     throw new Error(`[GASエラー発生位置: ${currentStep}] ${e.toString()}`);
@@ -99,8 +126,11 @@ function saveSettingsData(data) {
   if (!sheet) return "エラー：「設定」シートが見つかりません。";
 
   try {
+    const rules = Object.prototype.hasOwnProperty.call(data, 'lessonHoursRules')
+      ? normalizeLessonHoursRules_(data.lessonHoursRules) : null;
+    const documentProps = PropertiesService.getDocumentProperties();
     const appName = String(data.appName || '').trim() || '週案・学級通信';
-    PropertiesService.getDocumentProperties().setProperties({
+    documentProps.setProperties({
       APP_NAME: appName,
       SCHOOL_NAME: String(data.schoolName || '').trim(),
       CLASS_NAME: String(data.className || '').trim(),
@@ -118,6 +148,7 @@ function saveSettingsData(data) {
     sheet.getRange("M8:M22").setValues(data.dismissal.map(v => [v]));
     sheet.getRange("V3:Z8").setValues(data.timetable);
     sheet.getRange("AB3:AB12").setValues(data.colorSubjects.map(v => [v]));
+    if (rules !== null) documentProps.setProperty(LESSON_HOURS_RULES_KEY, rules);
     clearShuanCaches_();
     return "設定を保存しました！";
   } catch (e) {

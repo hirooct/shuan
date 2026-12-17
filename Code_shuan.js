@@ -148,7 +148,7 @@ function clearShuanCaches_() {
   cache.remove('WEEKLY_STATIC_V1');
   cache.remove('WEEKLY_DATE_MAP_V1');
   cache.remove('WEEK_CONFIG_V1');
-  cache.remove('SETTINGS_DATA_V1');
+  cache.remove('SETTINGS_DATA_V2');
 }
 
 /** 年間の日付行だけを読み、日付から列番号を引けるようキャッシュする。 */
@@ -457,6 +457,7 @@ function getSavedLessonHours(throughDate) {
   const dateRow = rows[10 - firstRow];
   const holidayRow = rows[0];
   const subjectRows = WEEKLY_SUBJECT_ROWS.map(row => rows[row - firstRow]);
+  const rules = new Map(getLessonHoursRules().map(rule => [rule.source, rule.target]));
   const subjects = new Map();
   let hasDatesInYear = false;
 
@@ -469,8 +470,9 @@ function getSavedLessonHours(throughDate) {
 
     const month = date.slice(0, 7);
     subjectRows.forEach(row => {
-      const subject = String(row[column] || '').trim();
-      if (!subject) return;
+      const source = String(row[column] || '').trim();
+      if (!source) return;
+      const subject = rules.get(source) || source;
       if (!subjects.has(subject)) subjects.set(subject, {subject, months:{}, cumulative:0, annual:0});
       const hours = subjects.get(subject);
       hours.months[month] = (hours.months[month] || 0) + 1;
