@@ -271,6 +271,18 @@
         </div>
       </div>
 
+      <h2 id="lessonHoursSettings">授業時数の集計ルール</h2>
+      <div class="feature-panel">
+        <p class="slide-template-help">入力名と一致する週案の教科欄を、指定した集計先にまとめます。たとえば「全校集会」を「その他」に集計できます。登録していない入力名はそのまま集計します。</p>
+        <table id="lessonHoursRules">
+          <thead><tr><th scope="col">週案の入力名</th><th scope="col">集計先</th><th scope="col">操作</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="feature-actions">
+          <button type="button" class="btn-feature" onclick="addLessonHoursRule()">ルールを追加</button>
+        </div>
+      </div>
+
       <h2>🧭 初回設定ウィザード</h2>
       <div class="feature-panel" id="wizardPanel">
         <div id="wizardText">上から順に、基本情報 → 年度・祝日 → 時間割・リスト → スライド → 設定チェックを進めます。</div>
@@ -470,6 +482,7 @@
           }
 
           fillListTable('subjectsTable', data.subjects, 'subject', 15, "text");
+          (data.lessonHoursRules || []).forEach(addLessonHoursRule);
           fillListTable('dismissalTable', data.dismissal, 'dismissal', 15, "time");
           fillListTable('colorSubjectsTable', data.colorSubjects, 'colorSub', 10, "text");
 
@@ -483,6 +496,32 @@
         } catch (jsError) {
           showError("表示構築エラー: " + jsError.message);
         }
+      }
+
+      function addLessonHoursRule(rule) {
+        var row = document.querySelector('#lessonHoursRules tbody').insertRow();
+
+        var source = document.createElement('input');
+        source.type = 'text';
+        source.setAttribute('aria-label', '週案の入力名');
+        source.placeholder = '例：全校集会';
+        source.value = rule ? rule.source : '';
+        row.insertCell().appendChild(source);
+
+        var target = document.createElement('input');
+        target.type = 'text';
+        target.setAttribute('aria-label', '集計先');
+        target.placeholder = '例：その他';
+        target.value = rule ? rule.target : '';
+        row.insertCell().appendChild(target);
+
+        var remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn-small btn-delete';
+        remove.textContent = '削除';
+        remove.addEventListener('click', function() { row.remove(); });
+        row.insertCell().appendChild(remove);
+        if (!rule) source.focus();
       }
 
       function getGradeSubjects(grade) {
@@ -841,7 +880,11 @@
           timetable: [],
           subjects: [],
           dismissal: [],
-          colorSubjects: []
+          colorSubjects: [],
+          lessonHoursRules: Array.from(document.querySelectorAll('#lessonHoursRules tbody tr'), function(row) {
+            var fields = row.querySelectorAll('input');
+            return {source:fields[0].value, target:fields[1].value};
+          })
         };
 
         for (var j = 0; j < 4; j++) {

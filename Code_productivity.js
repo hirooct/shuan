@@ -165,7 +165,12 @@ function restoreAppBackup(fileId, confirmText) {
     const props = PropertiesService.getDocumentProperties();
     const backups = parseJsonProperty_(props, SHUAN_PRODUCTIVITY_KEYS.BACKUPS, []);
     const selected = backups.filter(function(item) { return item.id === String(fileId); })[0];
-    if (selected && selected.metadata) props.setProperties(selected.metadata);
+    if (selected && selected.metadata) {
+      if (!Object.prototype.hasOwnProperty.call(selected.metadata, LESSON_HOURS_RULES_KEY)) {
+        props.deleteProperty(LESSON_HOURS_RULES_KEY);
+      }
+      props.setProperties(selected.metadata);
+    }
     if (typeof getCalendarSyncConfig_ === 'function' && typeof updateCalendarSyncTrigger_ === 'function') {
       try { updateCalendarSyncTrigger_(getCalendarSyncConfig_().autoSync !== false && Boolean(getCalendarSyncConfig_().calendarId)); } catch(e) {}
     }

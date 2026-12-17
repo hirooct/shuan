@@ -301,7 +301,7 @@
         <select id="lessonHoursMonth" onchange="showLessonHours()"></select>
       </div>
     </div>
-    <p class="lesson-hours-note">1〜6時間目の教科欄を、同じ名前ごとに1コマ＝1時数で集計します。休日と空欄は除きます。</p>
+    <p class="lesson-hours-note">1〜6時間目の教科欄を、同じ名前ごとに1コマ＝1時数で集計します。休日と空欄は除きます。 <a href="<?= getScriptUrl(); ?>?p=setting#lessonHoursSettings" target="_blank" rel="noopener">集計ルールを設定</a></p>
     <p class="lesson-hours-note" id="lessonHoursStatus" role="status"></p>
     <div id="lessonHoursResult"></div>
     <form method="dialog" class="modal-buttons">
@@ -357,6 +357,7 @@
     let currentLoadedWeek = 1;
     let displayedWeeks = [];
     let savedLessonHours = null;
+    let lessonHoursRules = new Map();
     let lessonHoursRequest = 0;
     let lessonHoursPending = false;
     let displayWeekCount = localStorage.getItem('shuan_week_display_count') === '2' ? 2 : 1;
@@ -670,10 +671,25 @@
     function openLessonHours() {
       savedLessonHours = null;
       lessonHoursPending = false;
-      lessonHoursRequest++;
-      document.getElementById('lessonHoursScope').value = 'weeks';
-      document.getElementById('lessonHoursDialog').showModal();
+      lessonHoursRules = null;
+      const request = ++lessonHoursRequest;
+      const scope = document.getElementById('lessonHoursScope');
+      const dialog = document.getElementById('lessonHoursDialog');
+      scope.value = 'weeks';
+      dialog.showModal();
       showLessonHours();
+
+      function finish(rules) {
+        if (request !== lessonHoursRequest) return;
+        lessonHoursRules = rules;
+        if (dialog.open && scope.value === 'weeks') showLessonHours();
+      }
+
+      google.script.run.withSuccessHandler(function(rules) {
+        finish(new Map(rules.map(rule => [rule.source, rule.target])));
+      }).withFailureHandler(function() {
+        finish(false);
+      }).getLessonHoursRules();
     }
 
     function showLessonHours() {
@@ -684,13 +700,20 @@
       monthField.style.display = 'none';
 
       if (document.getElementById('lessonHoursScope').value === 'weeks') {
+        if (!lessonHoursRules) {
+          status.textContent = lessonHoursRules === null ? '集計ルールを読み込み中…' :
+            '集計ルールを取得できませんでした。時数集計を開き直してください。';
+          return;
+        }
         status.textContent = '保存前の入力も反映しています。';
         const byWeek = displayedWeeks.map(function(week) {
           const counts = new Map();
           const panel = document.querySelector(`.week-panel[data-week="${week.weekNum}"]`);
           panel.querySelectorAll('.period-row input.subject-input:not(:disabled)').forEach(function(input) {
-            const subject = input.value.trim();
-            if (subject) counts.set(subject, (counts.get(subject) || 0) + 1);
+            const source = input.value.trim();
+            if (!source) return;
+            const subject = lessonHoursRules.get(source) || source;
+            counts.set(subject, (counts.get(subject) || 0) + 1);
           });
           return counts;
         });
@@ -706,7 +729,7 @@
         status.textContent = '保存済みの時数を集計中…';
         if (lessonHoursPending) return;
         lessonHoursPending = true;
-        const request = ++lessonHoursRequest;
+        const request = lessonHoursRequest;
         const dates = displayedWeeks[displayedWeeks.length - 1].dateValues;
         const throughDate = dates[dates.length - 1];
 

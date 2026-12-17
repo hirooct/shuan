@@ -1,7 +1,7 @@
 /**
  * 配付・初期設定・保守機能
  */
-var SHUAN_APP_VERSION = '3.18.0';
+var SHUAN_APP_VERSION = '3.18.1';
 var SHUAN_APP_UPDATED_AT = '2026-12-17';
 var SHUAN_RESET_CONFIRM_TEXT = '初期化する';
 
@@ -313,7 +313,7 @@ function initializeForDistribution(confirmText) {
       try { DriveApp.getFolderById(photoFolderId).setTrashed(true); } catch (e) { /* 既に削除済み */ }
     }
     ['APP_NAME', 'SCHOOL_NAME', 'CLASS_NAME', 'TEACHER_NAME',
-      'TSUSHIN_PHOTO_FOLDER_ID',
+      'TSUSHIN_PHOTO_FOLDER_ID', LESSON_HOURS_RULES_KEY,
       'CALENDAR_SYNC_CONFIG_V1', 'CALENDAR_SYNC_STATUS_V1',
       SHUAN_PRODUCTIVITY_KEYS.PATTERNS, SHUAN_PRODUCTIVITY_KEYS.PHRASES,
       SHUAN_PRODUCTIVITY_KEYS.TSUSHIN, SHUAN_PRODUCTIVITY_KEYS.WIZARD
