@@ -482,7 +482,8 @@
           }
 
           fillListTable('subjectsTable', data.subjects, 'subject', 15, "text");
-          (data.lessonHoursRules || []).forEach(addLessonHoursRule);
+          originalLessonHoursRules = data.lessonHoursRules || [];
+          originalLessonHoursRules.forEach(addLessonHoursRule);
           fillListTable('dismissalTable', data.dismissal, 'dismissal', 15, "time");
           fillListTable('colorSubjectsTable', data.colorSubjects, 'colorSub', 10, "text");
 
@@ -497,6 +498,8 @@
           showError("表示構築エラー: " + jsError.message);
         }
       }
+
+      let originalLessonHoursRules = [];
 
       function addLessonHoursRule(rule) {
         var row = document.querySelector('#lessonHoursRules tbody').insertRow();
@@ -881,6 +884,7 @@
           subjects: [],
           dismissal: [],
           colorSubjects: [],
+          originalLessonHoursRules: originalLessonHoursRules,
           lessonHoursRules: Array.from(document.querySelectorAll('#lessonHoursRules tbody tr'), function(row) {
             var fields = row.querySelectorAll('input');
             return {source:fields[0].value, target:fields[1].value};
@@ -910,6 +914,7 @@
 
         google.script.run
           .withSuccessHandler(function(res) {
+            if (res && res.success) originalLessonHoursRules = data.lessonHoursRules;
             alert(res && res.message ? res.message : (res && res.error ? res.error : res));
             // 💡 ホワイトアウトの原因となるリロードを廃止し、ローディング画面を閉じるだけに修正
             document.getElementById('loading').style.display = 'none';

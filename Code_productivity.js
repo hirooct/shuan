@@ -169,6 +169,7 @@ function restoreAppBackup(fileId, confirmText) {
       if (!Object.prototype.hasOwnProperty.call(selected.metadata, LESSON_HOURS_RULES_KEY)) {
         props.deleteProperty(LESSON_HOURS_RULES_KEY);
       }
+      clearLessonHoursTargets_(props);
       props.setProperties(selected.metadata);
     }
     if (typeof getCalendarSyncConfig_ === 'function' && typeof updateCalendarSyncTrigger_ === 'function') {
