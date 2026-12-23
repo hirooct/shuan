@@ -441,23 +441,27 @@ function getSavedLessonHours(throughDate) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName('週案') || ss.getSheets()[0];
   const settings = ss.getSheetByName('設定');
-  if (!sheet || !settings) return {error:'週案シートと設定シートを確認してください。'};
+  const ruleList = getLessonHoursRules();
+  if (!sheet || !settings) return {rules:ruleList, error:'週案シートと設定シートを確認してください。'};
 
   const year = String(settings.getRange('A2').getValue()).trim();
-  if (!/^\d{4}$/.test(year)) return {error:'設定ページで指定年度を西暦4桁で入力してください。'};
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(throughDate)) return {error:'表示中の週の日付を確認してください。'};
+  if (!/^\d{4}$/.test(year)) return {rules:ruleList, error:'設定ページで指定年度を西暦4桁で入力してください。'};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(throughDate)) return {rules:ruleList, error:'表示中の週の日付を確認してください。'};
 
   const start = year + '-04-01';
   const end = (Number(year) + 1) + '-03-31';
   const timeZone = Session.getScriptTimeZone();
   const firstRow = 7;
   const width = sheet.getLastColumn() - 1;
-  if (width < 1) return {error:'週案の日付列を確認してください。'};
+  if (width < 1) return {rules:ruleList, error:'週案の日付列を確認してください。'};
   const rows = sheet.getRange(firstRow, 2, WEEKLY_SUBJECT_ROWS[WEEKLY_SUBJECT_ROWS.length - 1] - firstRow + 1, width).getValues();
   const dateRow = rows[10 - firstRow];
   const holidayRow = rows[0];
   const subjectRows = WEEKLY_SUBJECT_ROWS.map(row => rows[row - firstRow]);
-  const rules = new Map(getLessonHoursRules().map(rule => [rule.source, rule.target]));
+  const rules = new Map(ruleList.map(rule => [rule.source, rule.target]));
+  const targets = parseJsonProperty_(
+    PropertiesService.getDocumentProperties(), LESSON_HOURS_TARGET_PREFIX + year, []
+  );
   const subjects = new Map();
   let hasDatesInYear = false;
 
@@ -473,18 +477,24 @@ function getSavedLessonHours(throughDate) {
       const source = String(row[column] || '').trim();
       if (!source) return;
       const subject = rules.get(source) || source;
-      if (!subjects.has(subject)) subjects.set(subject, {subject, months:{}, cumulative:0, annual:0});
+      if (!subjects.has(subject)) subjects.set(subject, {subject, months:{}, cumulative:0, annual:0, sources:new Set()});
       const hours = subjects.get(subject);
+      hours.sources.add(source);
       hours.months[month] = (hours.months[month] || 0) + 1;
       if (date <= throughDate) hours.cumulative++;
       hours.annual++;
     });
   });
 
-  if (!hasDatesInYear) return {error:'指定年度に該当する日付が週案シートに見つかりません。'};
+  if (!hasDatesInYear) return {rules:ruleList, error:'指定年度に該当する日付が週案シートに見つかりません。'};
   return {
     year: Number(year),
+    rules: ruleList,
+    targets: targets,
     throughDate: throughDate < start ? '' : throughDate > end ? end : throughDate,
-    subjects: Array.from(subjects.values())
+    subjects: Array.from(subjects.values(), row => ({
+      subject: row.subject, months: row.months, cumulative: row.cumulative,
+      annual: row.annual, sources: Array.from(row.sources)
+    }))
   };
 }

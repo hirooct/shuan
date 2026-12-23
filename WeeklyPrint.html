@@ -70,7 +70,7 @@
 
     /* モーダル */
     .lesson-hours-dialog {
-      width: min(640px, calc(100% - 24px)); max-height: 86vh; padding: 20px;
+      width: min(760px, calc(100% - 24px)); max-height: 86vh; padding: 20px;
       border: 1px solid #cbd5e1; border-radius: 12px; color: #1e293b;
     }
     .lesson-hours-dialog::backdrop { background: rgba(15, 23, 42, .55); }
@@ -84,6 +84,18 @@
       padding: 8px 6px; border-bottom: 1px solid #e2e8f0; text-align: right;
     }
     .lesson-hours-table th:first-child { text-align: left; overflow-wrap: anywhere; }
+    #lessonHoursEditor { width: min(420px, calc(100% - 24px)); }
+    #lessonHoursEditor input[type="text"], #lessonHoursEditor input[type="number"] {
+      box-sizing: border-box; min-height: 44px; width: 100%; padding: 8px;
+      border: 1px solid #cbd5e1; border-radius: 6px; font: inherit;
+    }
+    #lessonHoursEditor select { min-height: 44px; }
+    .lesson-hours-link {
+      background: transparent; border: 0; padding: 2px; color: #1d4ed8;
+      font: inherit; text-decoration: underline; cursor: pointer;
+    }
+    .lesson-hours-link small { display: block; font-size: 11px; color: #475569; }
+    #lessonHoursResult { overflow-x: auto; }
     .lesson-hours-table thead, .lesson-hours-table tfoot { background: #f1f5f9; }
     .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center; z-index: 200; }
     .modal-box { background: white; padding: 20px; border-radius: 8px; width: 320px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); color: #1e293b; }
@@ -309,6 +321,36 @@
     </form>
   </dialog>
 
+  <dialog class="lesson-hours-dialog screen-only" id="lessonHoursEditor" aria-labelledby="lessonHoursEditorTitle">
+    <h2 id="lessonHoursEditorTitle"></h2>
+    <form id="lessonHoursEditorForm">
+      <div id="lessonHoursRuleFields">
+        <div class="modal-field">
+          <label for="lessonHoursSource">週案の入力名</label>
+          <select id="lessonHoursSource"></select>
+        </div>
+        <div class="modal-field">
+          <label for="lessonHoursDestination">集計先</label>
+          <input type="text" id="lessonHoursDestination" list="lessonHoursDestinations" placeholder="例：国語、その他">
+          <datalist id="lessonHoursDestinations"></datalist>
+        </div>
+        <p class="lesson-hours-note">同じ入力名の授業すべてに適用します。空欄で保存すると、入力名での集計に戻ります。</p>
+      </div>
+      <div id="lessonHoursTargetFields">
+        <div class="modal-field">
+          <label for="lessonHoursTarget">年間目標時数</label>
+          <input type="number" id="lessonHoursTarget" min="1" max="9999" step="1" inputmode="numeric">
+        </div>
+        <p class="lesson-hours-note">年度累計 ÷ 年間目標時数で達成率を表示します。空欄で保存すると目標を解除します。</p>
+      </div>
+      <p class="lesson-hours-note" id="lessonHoursEditorStatus" role="status"></p>
+      <div class="modal-buttons">
+        <button type="button" class="btn btn-modal-close" onclick="document.getElementById('lessonHoursEditor').close()">キャンセル</button>
+        <button class="btn btn-tools" type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="modal-overlay" id="timetableModal" style="display:none;">
     <div class="modal-box" style="width:380px;">
       <h3>時間割をまとめて変更</h3>
@@ -357,9 +399,7 @@
     let currentLoadedWeek = 1;
     let displayedWeeks = [];
     let savedLessonHours = null;
-    let lessonHoursRules = new Map();
     let lessonHoursRequest = 0;
-    let lessonHoursPending = false;
     let displayWeekCount = localStorage.getItem('shuan_week_display_count') === '2' ? 2 : 1;
     let globalSlideUrl = ""; 
     
@@ -669,130 +709,199 @@
     }
 
     function openLessonHours() {
-      savedLessonHours = null;
-      lessonHoursPending = false;
-      lessonHoursRules = null;
-      const request = ++lessonHoursRequest;
-      const scope = document.getElementById('lessonHoursScope');
       const dialog = document.getElementById('lessonHoursDialog');
-      scope.value = 'weeks';
+      document.getElementById('lessonHoursScope').value = 'weeks';
+      document.getElementById('lessonHoursMonth').replaceChildren();
       dialog.showModal();
-      showLessonHours();
+      loadLessonHours();
+    }
 
-      function finish(rules) {
-        if (request !== lessonHoursRequest) return;
-        lessonHoursRules = rules;
-        if (dialog.open && scope.value === 'weeks') showLessonHours();
+    function loadLessonHours() {
+      savedLessonHours = null;
+      const request = ++lessonHoursRequest;
+      showLessonHours();
+      const dates = displayedWeeks[displayedWeeks.length - 1].dateValues;
+
+      function finish(data) {
+        if (request !== lessonHoursRequest || !document.getElementById('lessonHoursDialog').open) return;
+        savedLessonHours = data;
+        if (!data.error) {
+          const select = document.getElementById('lessonHoursMonth');
+          const selectedMonth = select.value || dates[dates.length - 1].slice(0, 7);
+          select.replaceChildren();
+          for (let offset = 0; offset < 12; offset++) {
+            const month = (offset + 3) % 12 + 1;
+            const year = data.year + (month < 4 ? 1 : 0);
+            select.add(new Option(year + '年' + month + '月', year + '-' + String(month).padStart(2, '0')));
+          }
+          if (Array.from(select.options).some(option => option.value === selectedMonth)) {
+            select.value = selectedMonth;
+          } else if (data.throughDate) {
+            select.value = data.throughDate.slice(0, 7);
+          }
+        }
+        showLessonHours();
       }
 
-      google.script.run.withSuccessHandler(function(rules) {
-        finish(new Map(rules.map(rule => [rule.source, rule.target])));
-      }).withFailureHandler(function() {
-        finish(false);
-      }).getLessonHoursRules();
+      google.script.run.withSuccessHandler(function(data) {
+        finish(data || {error:'集計結果を取得できませんでした。'});
+      }).withFailureHandler(function(error) {
+        finish({error:'時数の集計に失敗しました。' + (error.message || error)});
+      }).getSavedLessonHours(dates[dates.length - 1]);
     }
 
     function showLessonHours() {
       const status = document.getElementById('lessonHoursStatus');
-      const result = document.getElementById('lessonHoursResult');
+      document.getElementById('lessonHoursResult').replaceChildren();
       const monthField = document.getElementById('lessonHoursMonthField');
-      result.replaceChildren();
       monthField.style.display = 'none';
 
-      if (document.getElementById('lessonHoursScope').value === 'weeks') {
-        if (!lessonHoursRules) {
-          status.textContent = lessonHoursRules === null ? '集計ルールを読み込み中…' :
-            '集計ルールを取得できませんでした。時数集計を開き直してください。';
-          return;
-        }
-        status.textContent = '保存前の入力も反映しています。';
-        const byWeek = displayedWeeks.map(function(week) {
-          const counts = new Map();
+      const data = savedLessonHours;
+      if (!data) {
+        status.textContent = '時数を集計中…';
+        return;
+      }
+      const weekly = document.getElementById('lessonHoursScope').value === 'weeks';
+      if (data.error && (!weekly || !data.rules)) {
+        status.textContent = data.error;
+        return;
+      }
+
+      const subjects = new Map((data.subjects || []).map(row => [row.subject, row]));
+      const targets = new Map(data.targets || []);
+      const date = (data.throughDate || '').replaceAll('-', '/');
+      const progressDate = date ? '年間達成率の累計は ' + date + ' までの保存済み週案。' :
+        '表示中の週は年度開始前です。';
+      if (weekly) {
+        status.textContent = '週別の時数は保存前の入力も反映します。' +
+          (data.error ? '年間達成率：' + data.error : progressDate);
+        const rules = new Map(data.rules.map(rule => [rule.source, rule.target]));
+        const groupRows = new Map();
+        displayedWeeks.forEach(function(week, index) {
           const panel = document.querySelector(`.week-panel[data-week="${week.weekNum}"]`);
           panel.querySelectorAll('.period-row input.subject-input:not(:disabled)').forEach(function(input) {
             const source = input.value.trim();
             if (!source) return;
-            const subject = lessonHoursRules.get(source) || source;
-            counts.set(subject, (counts.get(subject) || 0) + 1);
-          });
-          return counts;
-        });
-        const subjects = new Set(byWeek.flatMap(counts => Array.from(counts.keys())));
-        renderLessonHoursTable(
-          displayedWeeks.map(week => '第' + week.weekNum + '週'),
-          Array.from(subjects, subject => [subject, ...byWeek.map(counts => counts.get(subject) || 0)])
-        );
-        return;
-      }
-
-      if (!savedLessonHours) {
-        status.textContent = '保存済みの時数を集計中…';
-        if (lessonHoursPending) return;
-        lessonHoursPending = true;
-        const request = lessonHoursRequest;
-        const dates = displayedWeeks[displayedWeeks.length - 1].dateValues;
-        const throughDate = dates[dates.length - 1];
-
-        function finish(data) {
-          if (request !== lessonHoursRequest) return;
-          lessonHoursPending = false;
-          savedLessonHours = data;
-          if (document.getElementById('lessonHoursDialog').open &&
-              document.getElementById('lessonHoursScope').value === 'saved') {
-            showLessonHours();
-          }
-        }
-
-        google.script.run.withSuccessHandler(function(data) {
-          if (request !== lessonHoursRequest) return;
-          if (data && !data.error) {
-            const select = document.getElementById('lessonHoursMonth');
-            select.replaceChildren();
-            for (let offset = 0; offset < 12; offset++) {
-              const month = (offset + 3) % 12 + 1;
-              const year = data.year + (month < 4 ? 1 : 0);
-              select.add(new Option(year + '年' + month + '月', year + '-' + String(month).padStart(2, '0')));
+            const subject = rules.get(source) || source;
+            if (!groupRows.has(subject)) {
+              groupRows.set(subject, {subject, counts: displayedWeeks.map(() => 0), sources:new Set()});
             }
-            if (data.throughDate) select.value = data.throughDate.slice(0, 7);
-          }
-          finish(data || {error:'集計結果を取得できませんでした。'});
-        }).withFailureHandler(function(error) {
-          finish({error:'時数の集計に失敗しました。' + (error.message || error)});
-        }).getSavedLessonHours(throughDate);
+            const row = groupRows.get(subject);
+            row.counts[index]++;
+            row.sources.add(source);
+          });
+        });
+        renderLessonHoursTable(displayedWeeks.map(week => '第' + week.weekNum + '週'),
+          Array.from(groupRows.values()), subjects, targets, data.year);
         return;
       }
 
-      if (savedLessonHours.error) {
-        status.textContent = savedLessonHours.error;
-        return;
-      }
       const month = document.getElementById('lessonHoursMonth').value;
       monthField.style.display = '';
-      const date = savedLessonHours.throughDate.replaceAll('-', '/');
-      status.textContent = savedLessonHours.year + '年度（4月〜翌年3月）の保存済みデータ。' +
-        (date ? '累計は ' + date + ' まで。' : '表示中の週は年度開始前です。');
-      renderLessonHoursTable(
-        ['選択月', '年度累計', '年間合計'],
-        savedLessonHours.subjects.map(row => [row.subject, row.months[month] || 0, row.cumulative, row.annual])
-      );
+      status.textContent = data.year + '年度（4月〜翌年3月）の保存済みデータ。' + progressDate;
+      const configured = displayedWeeks.flatMap(week => week.dropdownSubjects || []);
+      const rules = new Map(data.rules.map(rule => [rule.source, rule.target]));
+      const groupNames = new Set([...subjects.keys(), ...targets.keys(), ...configured.map(name => rules.get(name) || name)]);
+      renderLessonHoursTable(['選択月', '年度累計', '年間合計'], Array.from(groupNames, function(subject) {
+        const row = subjects.get(subject) || {months:{}, cumulative:0, annual:0, sources:[]};
+        return {subject, counts:[row.months[month] || 0, row.cumulative, row.annual], sources:new Set(row.sources)};
+      }), subjects, targets, data.year);
     }
 
-    function renderLessonHoursTable(headers, rows) {
+    function renderLessonHoursTable(headers, rows, subjects, targets, year) {
       const result = document.getElementById('lessonHoursResult');
       if (!rows.length) {
         result.textContent = '集計対象の授業はありません。';
         return;
       }
-      rows.sort((a, b) => a[0].localeCompare(b[0], 'ja'));
-      const totals = headers.map((_, i) => rows.reduce((sum, row) => sum + row[i + 1], 0));
-      function bodyRow(label, counts) {
-        return '<tr><th scope="row">' + escapeWeekly(label) + '</th>' +
-          counts.map(count => '<td>' + count + '</td>').join('') + '</tr>';
+      rows.sort((a, b) => a.subject.localeCompare(b.subject, 'ja'));
+      const totals = headers.map((_, i) => rows.reduce((sum, row) => sum + row.counts[i], 0));
+      const progressHeader = year ? '<th scope="col">年間達成率</th>' : '';
+      const countCells = counts => counts.map(count => '<td>' + count + '</td>').join('');
+      let progressSummary = '';
+      const totalTarget = Array.from(targets.values()).reduce((sum, value) => sum + value, 0);
+      if (totalTarget) {
+        const totalCumulative = Array.from(targets.keys()).reduce((sum, name) => sum + (subjects.get(name)?.cumulative || 0), 0);
+        progressSummary = '<p class="lesson-hours-note">目標設定済みの教科の合計 ' +
+          totalCumulative + ' / ' + totalTarget + ' 時数（' + (100 * totalCumulative / totalTarget).toFixed(1) + '%）</p>';
       }
+      const body = rows.map(function(row, index) {
+        const subject = escapeWeekly(row.subject);
+        const hours = targets.get(row.subject);
+        const cumulative = subjects.get(row.subject)?.cumulative || 0;
+        const progress = hours ? (100 * cumulative / hours).toFixed(1) + '%<small>' +
+          cumulative + ' / ' + hours + ' 時数</small>' : '目標を設定';
+        const goal = year ? `<td><button type="button" class="lesson-hours-link" data-row="${index}" data-kind="target" aria-label="${subject}の年間目標を設定">${progress}</button></td>` : '';
+        const rule = row.sources.size ? `<button type="button" class="lesson-hours-link" data-row="${index}" data-kind="rule" aria-label="${subject}の集計先を変更">集計先</button>` : '';
+        return `<tr><th scope="row">${subject}</th>${countCells(row.counts)}${goal}<td>${rule}</td></tr>`;
+      }).join('');
       result.innerHTML = '<table class="lesson-hours-table"><thead><tr><th scope="col">教科</th>' +
         headers.map(label => '<th scope="col">' + escapeWeekly(label) + '</th>').join('') +
-        '</tr></thead><tbody>' + rows.map(row => bodyRow(row[0], row.slice(1))).join('') +
-        '</tbody><tfoot>' + bodyRow('合計', totals) + '</tfoot></table>';
+        progressHeader + '<th scope="col">振り分け</th></tr></thead><tbody>' + body +
+        '</tbody><tfoot><tr><th scope="row">合計</th>' + countCells(totals) +
+        (year ? '<td></td>' : '') + '<td></td></tr></tfoot></table>' + progressSummary;
+      result.querySelectorAll('button[data-row]').forEach(function(button) {
+        button.addEventListener('click', function() {
+          openLessonHoursEditor(button.dataset.kind, rows[Number(button.dataset.row)], targets);
+        });
+      });
+    }
+
+    function openLessonHoursEditor(kind, row, targets) {
+      const editor = document.getElementById('lessonHoursEditor');
+      const form = document.getElementById('lessonHoursEditorForm');
+      const isRule = kind === 'rule';
+      const source = document.getElementById('lessonHoursSource');
+      const destination = document.getElementById('lessonHoursDestination');
+      const target = document.getElementById('lessonHoursTarget');
+      document.getElementById('lessonHoursEditorTitle').textContent = isRule ? '集計先を変更' : row.subject + 'の年間目標';
+      document.getElementById('lessonHoursRuleFields').hidden = !isRule;
+      document.getElementById('lessonHoursTargetFields').hidden = isRule;
+      document.getElementById('lessonHoursEditorStatus').textContent = '';
+      source.disabled = destination.disabled = !isRule;
+      target.disabled = isRule;
+
+      if (isRule) {
+        source.replaceChildren();
+        Array.from(row.sources).sort((a, b) => a.localeCompare(b, 'ja')).forEach(name => source.add(new Option(name, name)));
+        const rules = new Map(savedLessonHours.rules.map(rule => [rule.source, rule.target]));
+        source.onchange = () => { destination.value = rules.get(source.value) || ''; };
+        source.onchange();
+        const options = document.getElementById('lessonHoursDestinations');
+        const labels = new Set(['その他', ...displayedWeeks.flatMap(week => week.dropdownSubjects || []),
+          ...(savedLessonHours.subjects || []).map(item => item.subject), ...targets.keys(), ...rules.values()]);
+        options.replaceChildren(...Array.from(labels).map(name => new Option(name, name)));
+      } else {
+        target.value = targets.get(row.subject) || '';
+      }
+
+      form.onsubmit = function(event) {
+        event.preventDefault();
+        const change = isRule ? {kind, source:source.value, target:destination.value} :
+          {kind, year:savedLessonHours.year, subject:row.subject, hours:target.value};
+        const buttons = Array.from(form.querySelectorAll('button'));
+        const status = document.getElementById('lessonHoursEditorStatus');
+        buttons.forEach(button => { button.disabled = true; });
+        editor.oncancel = event => event.preventDefault();
+        status.textContent = '保存中…';
+
+        function finish(data) {
+          buttons.forEach(button => { button.disabled = false; });
+          editor.oncancel = null;
+          if (!data || !data.success) {
+            status.textContent = data?.error || '設定を保存できませんでした。';
+            return;
+          }
+          editor.close();
+          loadLessonHours();
+        }
+
+        google.script.run.withSuccessHandler(finish).withFailureHandler(function(error) {
+          finish({error:'設定を保存できませんでした。' + (error.message || error)});
+        }).saveLessonHoursSetting(change);
+      };
+      editor.showModal();
+      (isRule ? destination : target).focus();
     }
 
     function weekPrefix(weekNum) { return 'w' + String(weekNum); }

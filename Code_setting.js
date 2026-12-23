@@ -1,4 +1,52 @@
 const LESSON_HOURS_RULES_KEY = 'LESSON_HOURS_RULES_V1';
+const LESSON_HOURS_TARGET_PREFIX = 'LESSON_HOURS_TARGETS_';
+
+function clearLessonHoursTargets_(props) {
+  props.getKeys().filter(key => key.startsWith(LESSON_HOURS_TARGET_PREFIX))
+    .forEach(key => props.deleteProperty(key));
+}
+
+function saveLessonHoursSetting(change) {
+  const lock = LockService.getDocumentLock();
+  try {
+    lock.waitLock(10000);
+    const props = PropertiesService.getDocumentProperties();
+    if (change.kind === 'rule') {
+      const source = String(change.source || '').trim();
+      const target = String(change.target || '').trim();
+      if (!source) return {error:'週案の入力名を選択してください。'};
+      const rules = getLessonHoursRules().filter(rule => rule.source !== source);
+      if (target && target !== source) rules.push({source, target});
+      props.setProperty(LESSON_HOURS_RULES_KEY, normalizeLessonHoursRules_(rules));
+      CacheService.getDocumentCache().remove('SETTINGS_DATA_V2');
+      return {success:true};
+    }
+
+    const settings = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('設定');
+    const year = settings ? String(settings.getRange('A2').getValue()).trim() : '';
+    if (change.kind !== 'target' || !/^\d{4}$/.test(year) || String(change.year) !== year) {
+      return {error:'年度設定が変更されました。時数集計を開き直してください。'};
+    }
+    const subject = String(change.subject || '').trim();
+    const value = String(change.hours == null ? '' : change.hours).trim();
+    const hours = Number(value);
+    if (!subject || (value && (!Number.isInteger(hours) || hours <= 0 || hours > 9999))) {
+      return {error:'年間目標時数を1〜9999の整数で入力してください。'};
+    }
+    const key = LESSON_HOURS_TARGET_PREFIX + year;
+    const targets = new Map(parseJsonProperty_(props, key, []));
+    if (value) targets.set(subject, hours);
+    else targets.delete(subject);
+    const json = JSON.stringify(Array.from(targets.entries()));
+    if (json.length > 2800) return {error:'年間目標の保存上限を超えています。'};
+    props.setProperty(key, json);
+    return {success:true};
+  } catch (error) {
+    return {error:'時数の設定を保存できませんでした。' + error.message};
+  } finally {
+    if (lock.hasLock()) lock.releaseLock();
+  }
+}
 
 function getLessonHoursRules() {
   return parseJsonProperty_(PropertiesService.getDocumentProperties(), LESSON_HOURS_RULES_KEY, []);
@@ -125,9 +173,18 @@ function saveSettingsData(data) {
   const sheet = ss.getSheetByName("設定");
   if (!sheet) return "エラー：「設定」シートが見つかりません。";
 
+  const lock = LockService.getDocumentLock();
   try {
-    const rules = Object.prototype.hasOwnProperty.call(data, 'lessonHoursRules')
+    lock.waitLock(10000);
+    const editedRules = Object.prototype.hasOwnProperty.call(data, 'lessonHoursRules')
       ? normalizeLessonHoursRules_(data.lessonHoursRules) : null;
+    const originalRules = Array.isArray(data.originalLessonHoursRules)
+      ? normalizeLessonHoursRules_(data.originalLessonHoursRules) : null;
+    const rules = editedRules === originalRules ? null : editedRules;
+    if (rules !== null && originalRules !== null &&
+        originalRules !== normalizeLessonHoursRules_(getLessonHoursRules())) {
+      return 'エラー：集計ルールが別の画面から変更されました。設定画面を開き直してください。';
+    }
     const documentProps = PropertiesService.getDocumentProperties();
     const appName = String(data.appName || '').trim() || '週案・学級通信';
     documentProps.setProperties({
@@ -153,6 +210,8 @@ function saveSettingsData(data) {
     return "設定を保存しました！";
   } catch (e) {
     return "保存エラー: " + e.toString();
+  } finally {
+    if (lock.hasLock()) lock.releaseLock();
   }
 }
 
